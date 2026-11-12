@@ -1,24 +1,14 @@
 import { Button } from "@/components/ui";
-import type { Workspace } from "@/features/workspaces/workspace.types";
-import { FolderKanban, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 
 interface Props {
   user?: {
     fullName?: string | null;
   } | null;
-  selectedWorkspace?: Workspace;
-  canManageWorkspace?: boolean;
   onNewWorkspace: () => void;
-  onNewBoard: () => void;
 }
 
-export const DashboardHeader = ({
-  user,
-  selectedWorkspace,
-  canManageWorkspace,
-  onNewWorkspace,
-  onNewBoard,
-}: Props) => {
+export const DashboardHeader = ({ user, onNewWorkspace }: Props) => {
   const firstName = user?.fullName ? `, ${user.fullName.split(" ")[0]}` : "";
   return (
     <section className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
@@ -35,14 +25,9 @@ export const DashboardHeader = ({
         </p>
       </div>
       <div className="flex flex-wrap gap-3">
-        <Button variant="secondary" onClick={onNewWorkspace}>
+        <Button onClick={onNewWorkspace}>
           <Plus size={17} aria-hidden="true" /> New workspace
         </Button>
-        {selectedWorkspace && canManageWorkspace && (
-          <Button onClick={onNewBoard}>
-            <FolderKanban size={17} aria-hidden="true" /> New board
-          </Button>
-        )}
       </div>
     </section>
   );

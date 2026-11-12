@@ -5,8 +5,7 @@ import { Button, EmptyState, ModalDelete } from "@/components/ui";
 import {
   DashboardSkeleton,
   WorkspaceDialog,
-  WorkspaceDetails,
-  WorkspaceBoards,
+  WorkspaceSection,
 } from "@/features/workspaces/components";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/features/auth/hook/use-current-user";
@@ -16,15 +15,7 @@ import {
   useDeleteWorkspace,
   useUpdateWorkspace,
 } from "@/features/workspaces/hooks/use-workspaces";
-import {
-  useBoards,
-  useArchiveBoard,
-  useCreateBoard,
-  useUpdateBoard,
-} from "@/features/boards/hooks/use-boards";
 import type { Workspace } from "@/features/workspaces/workspace.types";
-import type { Board } from "@/features/boards/board.types";
-import { BoardDialog } from "@/features/boards/components";
 import { DashboardHeader } from "./components";
 
 export const DashboardPage = () => {
@@ -36,65 +27,26 @@ export const DashboardPage = () => {
     refetch: refetchWork,
   } = useWorkspaces();
   const workspaces = useMemo(() => workData ?? [], [workData]);
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
   const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false);
   const [editingWorkspace, setEditingWorkspace] = useState<Workspace | null>(
     null,
   );
-  const [boardDialogOpen, setBoardDialogOpen] = useState(false);
-  const [editingBoard, setEditingBoard] = useState<Board | null>(null);
-  const [deleteWorkspaceModalOpen, setDeleteWorkspaceModalOpen] =
-    useState(false);
-  const [archiveBoardTarget, setArchiveBoardTarget] = useState<Board | null>(
+  const [workspaceToDelete, setWorkspaceToDelete] = useState<Workspace | null>(
     null,
   );
 
-  const activeWorkspaceId = workspaces.some(
-    (workspace) => workspace.id === selectedWorkspaceId,
-  )
-    ? selectedWorkspaceId
-    : (workspaces[0]?.id ?? "");
-
-  const selectedWorkspace = useMemo(
-    () => workspaces.find((workspace) => workspace.id === activeWorkspaceId),
-    [activeWorkspaceId, workspaces],
-  );
-  const {
-    data: boardData,
-    isLoading: isLoadingBoard,
-    isError: isErrorBoard,
-    refetch: refetchBoard,
-  } = useBoards(activeWorkspaceId);
   const createWorkspace = useCreateWorkspace();
   const updateWorkspace = useUpdateWorkspace();
   const deleteWorkspace = useDeleteWorkspace();
-  const createBoard = useCreateBoard(activeWorkspaceId);
-  const updateBoard = useUpdateBoard(activeWorkspaceId);
-  const archiveBoard = useArchiveBoard(activeWorkspaceId);
-  const canManageWorkspace =
-    selectedWorkspace?.role === "owner" || selectedWorkspace?.role === "admin";
-  const canDeleteWorkspace = selectedWorkspace?.role === "owner";
 
   const handleDeleteWorkspace = async () => {
-    if (!selectedWorkspace || !canDeleteWorkspace) return;
-
+    if (!workspaceToDelete) return;
     try {
-      await deleteWorkspace.mutateAsync(selectedWorkspace.id);
-      setSelectedWorkspaceId("");
-      setDeleteWorkspaceModalOpen(false);
+      await deleteWorkspace.mutateAsync(workspaceToDelete.id);
+      setWorkspaceToDelete(null);
       toast.success("Workspace deleted");
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Unable to delete workspace"));
-    }
-  };
-
-  const handleArchiveBoard = async (board: Board) => {
-    try {
-      await archiveBoard.mutateAsync(board.id);
-      setArchiveBoardTarget(null);
-      toast.success("Board archived");
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Unable to archive board"));
     }
   };
 
@@ -109,7 +61,7 @@ export const DashboardPage = () => {
         description="Check your connection and try again."
         action={
           <Button variant="secondary" onClick={() => refetchWork()}>
-            <RefreshCw size={16} /> Try again
+            <RefreshCw size={16} aria-hidden="true" /> Try again
           </Button>
         }
       />
@@ -120,15 +72,9 @@ export const DashboardPage = () => {
     <div className="space-y-8">
       <DashboardHeader
         user={user}
-        selectedWorkspace={selectedWorkspace}
-        canManageWorkspace={canManageWorkspace}
         onNewWorkspace={() => {
           setEditingWorkspace(null);
           setWorkspaceDialogOpen(true);
-        }}
-        onNewBoard={() => {
-          setEditingBoard(null);
-          setBoardDialogOpen(true);
         }}
       />
       {workspaces.length === 0 ? (
@@ -137,38 +83,28 @@ export const DashboardPage = () => {
           description="Workspaces keep your boards, members and tasks organized."
           action={
             <Button onClick={() => setWorkspaceDialogOpen(true)}>
-              <Plus size={16} /> Create workspace
+              <Plus size={16} aria-hidden="true" /> Create workspace
             </Button>
           }
         />
       ) : (
-        <>
-          <section className="grid gap-6 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)]">
-            <WorkspaceDetails
-              workspaces={workspaces}
-              selectedWorkspaceId={selectedWorkspaceId}
-              onSelected={setSelectedWorkspaceId}
-            />
-
-            <WorkspaceBoards
-              workspace={selectedWorkspace}
-              boards={boardData ?? []}
-              isLoading={isLoadingBoard}
-              isError={isErrorBoard}
-              canManageWorkspace={canManageWorkspace}
-              canDeleteWorkspace={canDeleteWorkspace}
-              refetch={refetchBoard}
+        <div className="space-y-6">
+          {workspaces.map((workspace) => (
+            <WorkspaceSection
+              key={workspace.id}
+              workspace={workspace}
+              canManage={
+                workspace.role === "owner" || workspace.role === "admin"
+              }
+              canDelete={workspace.role === "owner"}
               onEditWorkspace={() => {
-                setEditingWorkspace(selectedWorkspace ?? null);
+                setEditingWorkspace(workspace);
                 setWorkspaceDialogOpen(true);
               }}
-              onDeleteWorkspace={() => setDeleteWorkspaceModalOpen(true)}
-              onEditBoard={setEditingBoard}
-              onBoardDialogOpen={setBoardDialogOpen}
-              onArchiveBoard={(board) => setArchiveBoardTarget(board)}
+              onDeleteWorkspace={() => setWorkspaceToDelete(workspace)}
             />
-          </section>
-        </>
+          ))}
+        </div>
       )}
 
       <WorkspaceDialog
@@ -178,9 +114,9 @@ export const DashboardPage = () => {
         initialValues={
           editingWorkspace
             ? {
-              name: editingWorkspace.name,
-              description: editingWorkspace.description ?? "",
-            }
+                name: editingWorkspace.name,
+                description: editingWorkspace.description ?? "",
+              }
             : undefined
         }
         onClose={() => setWorkspaceDialogOpen(false)}
@@ -191,54 +127,17 @@ export const DashboardPage = () => {
               payload,
             });
           } else {
-            const workspace = await createWorkspace.mutateAsync(payload);
-            setSelectedWorkspaceId(workspace.id);
+            await createWorkspace.mutateAsync(payload);
           }
         }}
       />
-      {activeWorkspaceId && (
-        <BoardDialog
-          key={editingBoard?.id ?? "new-board"}
-          open={boardDialogOpen}
-          title={editingBoard ? "Edit board" : "Create board"}
-          initialValues={
-            editingBoard
-              ? {
-                name: editingBoard.name,
-                description: editingBoard.description ?? "",
-              }
-              : undefined
-          }
-          onClose={() => setBoardDialogOpen(false)}
-          onSubmit={async (payload) => {
-            if (editingBoard) {
-              await updateBoard.mutateAsync({
-                boardId: editingBoard.id,
-                payload,
-              });
-            } else {
-              await createBoard.mutateAsync(payload);
-            }
-          }}
-        />
-      )}
-      {selectedWorkspace && (
-        <ModalDelete
-          open={deleteWorkspaceModalOpen}
-          title="Delete workspace"
-          description={`Are you sure you want to delete "${selectedWorkspace.name}"? This action cannot be undone.`}
-          onClose={() => setDeleteWorkspaceModalOpen(false)}
-          onAccept={handleDeleteWorkspace}
-        />
-      )}
-      {archiveBoardTarget && (
+      {workspaceToDelete && (
         <ModalDelete
           open
-          title="Archive board"
-          description={`Are you sure you want to archive "${archiveBoardTarget.name}"? Its tasks will no longer appear in active boards.`}
-          acceptLabel="Archive"
-          onClose={() => setArchiveBoardTarget(null)}
-          onAccept={() => handleArchiveBoard(archiveBoardTarget)}
+          title="Delete workspace"
+          description={`Are you sure you want to delete "${workspaceToDelete.name}"? This action cannot be undone.`}
+          onClose={() => setWorkspaceToDelete(null)}
+          onAccept={handleDeleteWorkspace}
         />
       )}
     </div>
